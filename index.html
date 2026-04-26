@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TOPIX-17 ETF 均等配分計算機</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0d14;
+    --surface: #111520;
+    --surface2: #181d2e;
+    --border: #1e2540;
+    --accent: #4f8ef7;
+    --accent2: #00d4aa;
+    --accent3: #f7c94f;
+    --text: #e8eaf0;
+    --text-muted: #6b7494;
+    --text-dim: #3a4060;
+    --danger: #f76060;
+    --card-shadow: 0 4px 32px rgba(0,0,0,0.5);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Serif JP', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(79,142,247,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(79,142,247,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 56px;
+    animation: fadeDown 0.8s ease;
+  }
+
+  .header-badge {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 4px 14px;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 300;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  h1 span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .subtitle {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+  }
+
+  .step-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: var(--accent2);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .section {
+    margin-bottom: 36px;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .section:nth-child(2) { animation-delay: 0.1s; }
+  .section:nth-child(3) { animation-delay: 0.2s; }
+  .section:nth-child(4) { animation-delay: 0.3s; }
+
+  .etf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+
+  .etf-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .etf-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform 0.2s ease;
+  }
+
+  .etf-card:hover {
+    border-color: rgba(79,142,247,0.4);
+    transform: translateY(-1px);
+  }
+
+  .etf-card.selected {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.08);
+  }
+
+  .etf-card.selected::before {
+    transform: scaleY(1);
+  }
+
+  .etf-card.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .etf-card.disabled.selected {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .etf-name {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: var(--text);
+  }
+
+  .etf-ticker {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  .etf-price {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--accent2);
+    margin-top: 6px;
+  }
+
+  .selected-count {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 10px;
+  }
+
+  .selected-count span {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .budget-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .budget-wrap label {
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .budget-input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+  }
+
+  .yen-symbol {
+    font-family: 'Space Mono', monospace;
+    font-size: 20px;
+    color: var(--accent3);
+  }
+
+  input[type="number"] {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 20px;
+    padding: 10px 16px;
+    width: 220px;
+    outline: none;
+    transition: border-color 0.2s;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+  }
+
+  input[type="number"]:focus {
+    border-color: var(--accent);
+  }
+
+  .budget-display {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 6px 12px;
+    background: var(--surface2);
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .calc-btn {
+    display: block;
+    width: 100%;
+    padding: 18px;
+    background: linear-gradient(135deg, var(--accent), #6fa8ff);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .calc-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(79,142,247,0.4);
+  }
+
+  .calc-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .calc-btn .btn-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  .loading .spinner { display: block; }
+  .loading .btn-text { opacity: 0.7; }
+
+  .result-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px;
+    display: none;
+    animation: fadeUp 0.5s ease;
+  }
+
+  .result-box.show { display: block; }
+
+  .result-header {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--accent2);
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .result-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .result-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .result-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .result-card:nth-child(1)::after { background: var(--accent); }
+  .result-card:nth-child(2)::after { background: var(--accent2); }
+  .result-card:nth-child(3)::after { background: var(--accent3); }
+
+  .result-card-name {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .result-card-shares {
+    font-family: 'Space Mono', monospace;
+    font-size: 36px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .result-card-unit {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .result-card-amount {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--accent2);
+    margin-top: 8px;
+  }
+
+  .result-summary {
+    background: rgba(79,142,247,0.06);
+    border: 1px solid rgba(79,142,247,0.2);
+    border-radius: 8px;
+    padding: 20px 24px;
+    font-size: 15px;
+    line-height: 1.9;
+    color: var(--text);
+    margin-bottom: 20px;
+  }
+
+  .result-summary strong {
+    color: var(--accent3);
+  }
+
+  .result-meta {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .meta-item {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .meta-item span {
+    color: var(--text);
+  }
+
+  .error-box {
+    background: rgba(247,96,96,0.08);
+    border: 1px solid rgba(247,96,96,0.3);
+    border-radius: 8px;
+    padding: 16px 20px;
+    color: var(--danger);
+    font-size: 13px;
+    display: none;
+  }
+
+  .error-box.show { display: block; }
+
+  .progress-bar {
+    height: 2px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-bottom: 20px;
+    overflow: hidden;
+    display: none;
+  }
+
+  .progress-bar.show { display: block; }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 40px 0;
+  }
+
+  .note {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: center;
+    margin-top: 40px;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 600px) {
+    .etf-grid { grid-template-columns: 1fr 1fr; }
+    input[type="number"] { width: 150px; font-size: 16px; }
+    .result-card-shares { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-badge">TOPIX-17 Sector ETF</div>
+    <h1>均等<span>配分</span>計算機</h1>
+    <p class="subtitle">Select 3 ETFs · Enter Budget · Get Allocation</p>
+  </header>
+
+  <!-- Step 1: ETF Selection -->
+  <div class="section">
+    <div class="step-label">Step 01 &nbsp; ETFを3つ選択</div>
+    <div class="etf-grid" id="etfGrid"></div>
+    <div class="selected-count" id="selectedCount">選択中: <span>0</span> / 3</div>
+  </div>
+
+  <!-- Step 2: Budget -->
+  <div class="section">
+    <div class="step-label">Step 02 &nbsp; 投資資金を入力</div>
+    <div class="budget-wrap">
+      <label>投資資金</label>
+      <div class="budget-input-wrapper">
+        <span class="yen-symbol">¥</span>
+        <input type="number" id="budgetInput" placeholder="300000" min="1" step="1000">
+      </div>
+      <div class="budget-display" id="budgetDisplay">—</div>
+    </div>
+  </div>
+
+  <!-- Step 3: Calculate -->
+  <div class="section">
+    <div class="step-label">Step 03 &nbsp; 計算実行</div>
+    <button class="calc-btn" id="calcBtn" disabled>
+      <div class="btn-inner">
+        <div class="spinner"></div>
+        <span class="btn-text">株数を計算する</span>
+      </div>
+    </button>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="progress-bar" id="progressBar">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <div class="result-box" id="resultBox">
+    <div class="result-header" id="resultTimestamp"></div>
+    <div class="result-cards" id="resultCards"></div>
+    <div class="result-summary" id="resultSummary"></div>
+    <div class="result-meta" id="resultMeta"></div>
+  </div>
+
+  <div class="note">
+    ※ 株価はYahoo Finance APIより取得（リアルタイムではなく遅延がある場合があります）<br>
+    ※ 本ツールは情報提供のみを目的としており、投資の推奨ではありません
+  </div>
+
+</div>
+
+<script>
+// ======================================================
+// ★ ここを自分のWorker URLに書き換えてください ★
+const WORKER_URL = 'https://topix17-proxy.www-sekigen-orz-4645.workers.dev/';
+// ======================================================
+
+const ETF_LIST = [
+  { ticker: '1617.T', name: '食品', short: '食品' },
+  { ticker: '1618.T', name: 'エネルギー資源', short: 'エネルギー' },
+  { ticker: '1619.T', name: '建設・資材', short: '建設・資材' },
+  { ticker: '1620.T', name: '素材・化学', short: '素材・化学' },
+  { ticker: '1621.T', name: '医薬品', short: '医薬品' },
+  { ticker: '1622.T', name: '自動車・輸送機', short: '自動車' },
+  { ticker: '1623.T', name: '鉄鋼・非鉄', short: '鉄鋼・非鉄' },
+  { ticker: '1624.T', name: '機械', short: '機械' },
+  { ticker: '1625.T', name: '電機・精密', short: '電機・精密' },
+  { ticker: '1626.T', name: '情報通信・サービスその他', short: '情報通信' },
+  { ticker: '1627.T', name: '電力・ガス', short: '電力・ガス' },
+  { ticker: '1628.T', name: '運輸・物流', short: '運輸・物流' },
+  { ticker: '1629.T', name: '商社・卸売', short: '商社・卸売' },
+  { ticker: '1630.T', name: '小売', short: '小売' },
+  { ticker: '1631.T', name: '銀行', short: '銀行' },
+  { ticker: '1632.T', name: '金融（除く銀行）', short: '金融' },
+  { ticker: '1633.T', name: '不動産', short: '不動産' },
+];
+
+let selected = [];
+
+// ETFグリッド生成
+const grid = document.getElementById('etfGrid');
+ETF_LIST.forEach(etf => {
+  const card = document.createElement('div');
+  card.className = 'etf-card';
+  card.dataset.ticker = etf.ticker;
+  card.innerHTML = `
+    <div class="etf-name">${etf.name}</div>
+    <div class="etf-ticker">${etf.ticker}</div>
+    <div class="etf-price" id="price-${etf.ticker}">—</div>
+  `;
+  card.addEventListener('click', () => toggleSelect(etf.ticker, card));
+  grid.appendChild(card);
+});
+
+function toggleSelect(ticker, card) {
+  if (card.classList.contains('selected')) {
+    selected = selected.filter(t => t !== ticker);
+    card.classList.remove('selected');
+  } else {
+    if (selected.length >= 3) return;
+    selected.push(ticker);
+    card.classList.add('selected');
+  }
+  updateUI();
+}
+
+function updateUI() {
+  document.querySelector('#selectedCount span').textContent = selected.length;
+  document.querySelectorAll('.etf-card').forEach(card => {
+    const t = card.dataset.ticker;
+    if (selected.length >= 3 && !selected.includes(t)) {
+      card.classList.add('disabled');
+    } else {
+      card.classList.remove('disabled');
+    }
+  });
+  checkCalcReady();
+}
+
+const budgetInput = document.getElementById('budgetInput');
+const budgetDisplay = document.getElementById('budgetDisplay');
+
+budgetInput.addEventListener('input', () => {
+  const v = parseInt(budgetInput.value);
+  if (!isNaN(v) && v > 0) {
+    budgetDisplay.textContent = '¥ ' + v.toLocaleString('ja-JP');
+  } else {
+    budgetDisplay.textContent = '—';
+  }
+  checkCalcReady();
+});
+
+function checkCalcReady() {
+  const btn = document.getElementById('calcBtn');
+  const budget = parseInt(budgetInput.value);
+  btn.disabled = !(selected.length === 3 && budget > 0);
+}
+
+// Cloudflare Worker 経由で Yahoo Finance から株価取得
+async function fetchAllPrices(tickers) {
+  const response = await fetch(WORKER_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tickers })
+  });
+
+  if (!response.ok) {
+    throw new Error('株価の取得に失敗しました（Worker エラー）');
+  }
+
+  const priceMap = await response.json();
+
+  for (const ticker of tickers) {
+    if (!priceMap[ticker] || isNaN(Number(priceMap[ticker]))) {
+      throw new Error(`${ticker} の株価が取得できませんでした`);
+    }
+  }
+
+  return priceMap;
+}
+
+function setProgress(pct) {
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function showProgress() {
+  document.getElementById('progressBar').classList.add('show');
+  setProgress(0);
+}
+
+function hideProgress() {
+  document.getElementById('progressBar').classList.remove('show');
+}
+
+document.getElementById('calcBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('calcBtn');
+  const errorBox = document.getElementById('errorBox');
+  const resultBox = document.getElementById('resultBox');
+
+  errorBox.classList.remove('show');
+  resultBox.classList.remove('show');
+
+  btn.classList.add('loading');
+  btn.disabled = true;
+  document.querySelector('.btn-text').textContent = '株価取得中…';
+
+  showProgress();
+  setProgress(20);
+
+  const budget = parseInt(budgetInput.value);
+  const perEtf = Math.floor(budget / 3);
+
+  try {
+    document.querySelector('.btn-text').textContent = '株価を検索中…';
+    setProgress(50);
+
+    const priceMap = await fetchAllPrices(selected);
+
+    for (const ticker of selected) {
+      const priceEl = document.getElementById(`price-${ticker}`);
+      if (priceEl) priceEl.textContent = '¥' + Number(priceMap[ticker]).toLocaleString('ja-JP');
+    }
+
+    setProgress(80);
+    document.querySelector('.btn-text').textContent = '計算中…';
+
+    const results = selected.map(ticker => {
+      const etf = ETF_LIST.find(e => e.ticker === ticker);
+      const price = Number(priceMap[ticker]);
+      const shares = Math.floor(perEtf / price);
+      const cost = shares * price;
+      return { etf, price, shares, cost };
+    });
+
+    const totalUsed = results.reduce((s, r) => s + r.cost, 0);
+    const remaining = budget - totalUsed;
+
+    const colors = ['var(--accent)', 'var(--accent2)', 'var(--accent3)'];
+
+    document.getElementById('resultCards').innerHTML = results.map((r, i) => `
+      <div class="result-card">
+        <div class="result-card-name">${r.etf.name}</div>
+        <div class="result-card-shares" style="color:${colors[i]}">${r.shares.toLocaleString()}</div>
+        <div class="result-card-unit">株 &nbsp;@&nbsp;¥${r.price.toLocaleString()}</div>
+        <div class="result-card-amount">= ¥${r.cost.toLocaleString()}</div>
+      </div>
+    `).join('');
+
+    const summaryParts = results.map(r => `<strong>${r.etf.short}</strong>は ${r.shares.toLocaleString()} 株`);
+    document.getElementById('resultSummary').innerHTML =
+      summaryParts.join('、') +
+      `を購入すると、資金¥${budget.toLocaleString()}を3等分に近い形で配分できます。`;
+
+    document.getElementById('resultTimestamp').textContent =
+      `CALCULATION RESULT — ${new Date().toLocaleString('ja-JP')}`;
+
+    document.getElementById('resultMeta').innerHTML = `
+      <div class="meta-item">予算 <span>¥${budget.toLocaleString()}</span></div>
+      <div class="meta-item">1セクター上限 <span>¥${perEtf.toLocaleString()}</span></div>
+      <div class="meta-item">合計購入額 <span>¥${totalUsed.toLocaleString()}</span></div>
+      <div class="meta-item">残余資金 <span>¥${remaining.toLocaleString()}</span></div>
+    `;
+
+    setProgress(100);
+    resultBox.classList.add('show');
+
+  } catch (err) {
+    console.error(err);
+    errorBox.textContent = `株価の取得に失敗しました: ${err.message}。ネットワーク環境をご確認ください。`;
+    errorBox.classList.add('show');
+  } finally {
+    hideProgress();
+    btn.classList.remove('loading');
+    btn.disabled = false;
+    document.querySelector('.btn-text').textContent = '株数を計算する';
+    checkCalcReady();
+  }
+});
+</script>
+</body>
+</html>
